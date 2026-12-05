@@ -1,0 +1,13 @@
+package main
+
+import (
+	"os"
+	"runtime/trace"
+)
+
+func main() {
+	f, _ := os.Create(os.Args[1])
+	trace.Start(f)
+	trace.Stop()
+	f.Close()
+}

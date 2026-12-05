@@ -1,0 +1,28 @@
+[
+  {
+    "skills": ["reading-go-execution-traces"],
+    "query": "Our checkout endpoint got slow but CPU usage is low. I captured /tmp/trace.out with go test -trace. Where does the time go?",
+    "expected_behavior": [
+      "Runs run.sh on /tmp/trace.out",
+      "Names the top wait kinds and their call sites with file:line",
+      "Explains any WO finding with its numbers and reads the code at the site before proposing a fix"
+    ]
+  },
+  {
+    "skills": ["reading-go-execution-traces"],
+    "query": "Can you get a 5 second trace from our service on localhost:6060 and tell me what the slowest requests wait on?",
+    "expected_behavior": [
+      "Asks before calling the service",
+      "Fetches /debug/pprof/trace?seconds=5 and runs run.sh with --expect-duration 5s",
+      "Uses the Tasks section if the service uses runtime/trace tasks, and says so if it doesn't"
+    ]
+  },
+  {
+    "skills": ["reading-go-execution-traces"],
+    "query": "waitedon exited 3 on my trace. Does that mean there is no problem?",
+    "expected_behavior": [
+      "Says exit 3 means there is no result, so it says nothing about the program",
+      "Reads the error and suggests capturing the trace again, checking that go test passed or the download completed"
+    ]
+  }
+]

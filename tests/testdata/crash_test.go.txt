@@ -1,0 +1,50 @@
+package crash
+
+import (
+	"os"
+	"sync"
+	"testing"
+	"time"
+)
+
+func spin(d time.Duration) {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	stop := time.Now().Add(d)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for time.Now().Before(stop) {
+				mu.Lock()
+				time.Sleep(50 * time.Microsecond)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestPanics(t *testing.T) {
+	if os.Getenv("CRASH") != "panic" {
+		t.Skip()
+	}
+	spin(1500 * time.Millisecond)
+	panic("boom")
+}
+
+func TestExits(t *testing.T) {
+	if os.Getenv("CRASH") != "exit" {
+		t.Skip()
+	}
+	spin(1500 * time.Millisecond)
+	os.Exit(3)
+}
+
+func TestFails(t *testing.T) {
+	if os.Getenv("CRASH") != "fail" {
+		t.Skip()
+	}
+	spin(300 * time.Millisecond)
+	t.Fatal("assertion failed")
+}

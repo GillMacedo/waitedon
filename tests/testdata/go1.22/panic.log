@@ -1,0 +1,19 @@
+--- FAIL: TestPanics (1.51s)
+panic: boom [recovered]
+	panic: boom
+
+goroutine 21 [running]:
+testing.tRunner.func1.2({0x11d840, 0x179168})
+	testing/testing.go:1631 +0x1c4
+testing.tRunner.func1()
+	testing/testing.go:1634 +0x33c
+panic({0x11d840?, 0x179168?})
+	runtime/panic.go:770 +0x124
+crash.TestPanics(0x40000ce4e0)
+	crash/crash_test.go:33 +0x6c
+testing.tRunner(0x40000ce4e0, 0x152628)
+	testing/testing.go:1689 +0xec
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:1742 +0x318
+FAIL	crash	1.514s
+FAIL

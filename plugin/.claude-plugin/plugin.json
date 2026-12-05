@@ -1,0 +1,13 @@
+{
+  "name": "waitedon",
+  "version": "0.1.0",
+  "description": "Read a Go execution trace (go test -trace, runtime/trace, /debug/pprof/trace, trace.FlightRecorder) as text: where goroutines waited on locks, channels, network and syscalls, CPU starvation, stop-the-world pauses, GC assists and the slowest runtime/trace tasks. Reads the file offline.",
+  "author": {
+    "name": "Giulliano Macedo",
+    "url": "https://github.com/GillMacedo"
+  },
+  "homepage": "https://github.com/GillMacedo/waitedon",
+  "repository": "https://github.com/GillMacedo/waitedon",
+  "license": "MIT",
+  "keywords": ["go", "golang", "execution-trace", "runtime-trace", "go-tool-trace", "latency", "lock-contention", "mutex", "goroutines", "gc", "flight-recorder"]
+}

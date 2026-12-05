@@ -1,0 +1,14 @@
+{
+  "name": "waitedon-marketplace",
+  "description": "Marketplace for waitedon, which reads Go execution traces as text and shows where goroutines waited.",
+  "owner": {
+    "name": "Giulliano Macedo"
+  },
+  "plugins": [
+    {
+      "name": "waitedon",
+      "source": "./plugin",
+      "description": "Summarize a Go execution trace: lock, channel, network and syscall waits by call site, CPU starvation, stop-the-world pauses, GC assists and slow runtime/trace tasks."
+    }
+  ]
+}
