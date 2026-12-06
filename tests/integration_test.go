@@ -215,6 +215,32 @@ func TestRealTestRuns(t *testing.T) {
 	}
 }
 
+func TestFlightRecorder(t *testing.T) {
+	const path = "tests/testdata/flightrecorder.out"
+	out, errs, code := waitedon(t, path)
+	if code != 0 || !strings.Contains(out, "Result: no findings.") {
+		t.Fatalf("flight recorder: exit %d\n%s%s", code, out, errs)
+	}
+	r := jsonReport(t, path)
+	if r.DurationNs <= 0 || codes(r) != "" {
+		t.Errorf("duration %d, findings %q", r.DurationNs, codes(r))
+	}
+	if len(r.Tasks) != 1 || r.Tasks[0].Name != "flight-request" || r.Tasks[0].Count != 4 {
+		t.Errorf("tasks = %+v", r.Tasks)
+	}
+	for _, s := range r.WaitSites {
+		if s.Kind != "chan receive" || s.TotalNs <= 0 {
+			continue
+		}
+		for _, frame := range s.Frames {
+			if frame.Func == "main.request" {
+				return
+			}
+		}
+	}
+	t.Error("no channel wait at main.request in snapshot")
+}
+
 // batchEnds walks the batches of a Go 1.22+ trace and returns the offset
 // after each batch and whether it ends a generation, which is when the next
 // batch belongs to a later generation (Go 1.22 to 1.25) or the batch is an
@@ -289,6 +315,7 @@ func TestEveryCut(t *testing.T) {
 		"tests/testdata/real/sync.out",
 		"tests/testdata/go1.22/long.out",
 		"tests/testdata/go1.27/long.out",
+		"tests/testdata/flightrecorder.out",
 	}
 	if testing.Short() {
 		files = files[3:4]
