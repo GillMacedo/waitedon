@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -295,6 +296,8 @@ func TestBadOptionsExit2(t *testing.T) {
 		{},
 		{"a.out", "b.out"},
 		{"--top", "0", "a.out"},
+		{"--top-tasks", "0", "a.out"},
+		{"--top-tasks", "-1", "a.out"},
 		{"--format", "xml", "a.out"},
 		{"--fail-on", "error", "a.out"},
 		{"--expect-duration", "-1s", "a.out"},
@@ -312,5 +315,44 @@ func TestBadOptionsExit2(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"--version"}, &out, &errb); code != 0 || out.String() != "waitedon "+version+"\n" {
 		t.Errorf("--version: exit %d, %q", code, out.String())
+	}
+}
+
+func TestTopTasks(t *testing.T) {
+	path := filepath.Join("..", "..", "examples", "lockwait", "trace.out")
+	render := func(args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		args = append(args, "--fail-on", "never", path)
+		if code := run(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v: exit %d, stderr: %s", args, code, &stderr)
+		}
+		return stdout.String()
+	}
+	if defaultText := render(); defaultText != render("--top-tasks", "1") || strings.Contains(defaultText, "rank 2 (task ") {
+		t.Fatal("default text must show the same breakdown as --top-tasks 1")
+	}
+	text := render("--top-tasks", "2")
+	if !strings.Contains(text, "slowest (task ") || !strings.Contains(text, "rank 2 (task ") || strings.Contains(text, "rank 3 (task ") {
+		t.Fatal("text must show exactly the first two task breakdowns")
+	}
+	defaultJSON := render("--format", "json")
+	if defaultJSON != render("--format", "json", "--top-tasks", "1") || strings.Contains(defaultJSON, `"topTasks"`) {
+		t.Fatal("default JSON must keep the original single-task format")
+	}
+	var report Report
+	if err := json.Unmarshal([]byte(render("--format", "json", "--top-tasks", "2")), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Tasks) != 1 || report.Tasks[0].Name != "request" {
+		t.Fatalf("tasks = %+v, want one request group", report.Tasks)
+	}
+	task := report.Tasks[0]
+	if len(task.TopTasks) != 2 || task.Slowest == nil {
+		t.Fatalf("request group has %d ranked tasks and slowest %v", len(task.TopTasks), task.Slowest)
+	}
+	first, second := task.TopTasks[0], task.TopTasks[1]
+	if first.ID != task.Slowest.ID || first.Duration < second.Duration || (first.Duration == second.Duration && first.ID >= second.ID) {
+		t.Fatalf("ranked tasks are not in expected order: %+v, %+v (slowest %+v)", first, second, task.Slowest)
 	}
 }
