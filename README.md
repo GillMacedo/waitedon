@@ -277,7 +277,7 @@ The thresholds are judgment calls, set so that the healthy example and the `enco
 
 **Is my Go program CPU starved, or is GOMAXPROCS too low?** If goroutines spend a long time runnable while every P is busy, yes. `WO102` reports it, with GOMAXPROCS and the slowest waits.
 
-**Does it work with the Go 1.25 flight recorder?** It reads the Go 1.25 and 1.26 trace formats, which `trace.FlightRecorder.WriteTo` writes. A flight recorder snapshot wasn't part of the tests.
+**Does it work with the Go 1.25 flight recorder?** It reads the Go 1.25 and 1.26 trace formats, which [`trace.FlightRecorder.WriteTo`](https://pkg.go.dev/runtime/trace#FlightRecorder.WriteTo) writes. The integration tests read a committed snapshot recorded with Go 1.27.4, verify its request tasks and channel waits, and cut it at every batch boundary. To record the example yourself with Go 1.25 or newer, run `go run -trimpath ./examples/flightrecorder -o flightrecorder.out`.
 
 **Does it need network access or connect to my service?** No. It reads one file. The skill may suggest `curl` to fetch a trace from a pprof endpoint, and asks first.
 
@@ -287,10 +287,10 @@ The thresholds are judgment calls, set so that the healthy example and the `enco
 
 - Unit tests for wait classification (Mutex, RWMutex writer and reader locks, `sync.Pool`'s internal Mutex, `internal/sync` frames from Go 1.24+, park frames, runtime GC semaphores), call sites, which goroutines count, durations, percentiles, busy-P intervals, header checks, exit codes and options.
 - Integration tests build the binary and run it on the four examples, on the same program traced with Go 1.22.12, 1.24.0, 1.25.0 and 1.27.4 (one trace per trace format), and on traces of the Go standard library's `sync` and `encoding/json` tests. Lock totals are compared with what `go tool trace -pprof=sync` printed for the same files, and all five match to 0.01ms.
-- The four example traces, each version's trace, the `sync` test trace and two multi-generation traces are cut after every batch and at about 150 other points each. Every cut exits 3 with nothing on stdout, with and without `--fail-on never`, except cuts exactly between generations, which print the note and are refused with `--expect-duration`.
+- The four example traces, each version's trace, the `sync` test trace, two multi-generation traces and a `trace.FlightRecorder` snapshot are cut after every batch and at about 150 other points each. Every cut exits 3 with nothing on stdout, with and without `--fail-on never`, except cuts exactly between generations, which print the note and are refused with `--expect-duration`.
 - Traces of `go test -trace` runs whose test panicked after 1.5s: Go 1.25 and 1.27 exit 3 (`go tool trace -d=parsed` reads both without an error), and Go 1.22 is a valid first generation, as described in Limits. Empty files, random bytes, text from failed `go build`, `go test`, `go` and `curl` runs, a pprof endpoint error, a trace with flipped bytes, a trace glued to itself, a header alone, a trace with random bytes inserted and a trace from a program that stopped tracing right after starting it all exit 3.
 - Tests pass with `-race` on Go 1.22.12 and Go 1.27.4, on linux/arm64. CI runs them on linux/amd64 with Go 1.22 and the latest Go.
-- Not tested: a trace from a `trace.FlightRecorder`, traces from macOS or Windows, traces of production services, and a fresh Claude session using the skill.
+- Not tested: traces from macOS or Windows, traces of production services, and a fresh Claude session using the skill.
 
 ## Contributing
 
