@@ -212,11 +212,12 @@ Wrap requests in `trace.NewTask` and `trace.WithRegion` and the Tasks section sh
 
 ## Usage
 
-    waitedon [--top N] [--format text|json] [--fail-on warn|never]
-             [--expect-duration D] TRACE
+    waitedon [--top N] [--top-tasks N] [--format text|json]
+             [--fail-on warn|never] [--expect-duration D] TRACE
 
 - `TRACE` is a trace from Go 1.22 to 1.27 (trace formats `go 1.22`, `go 1.23`, `go 1.25` and `go 1.26`; Go 1.24 writes `go 1.23` and Go 1.27 writes `go 1.26`). Go 1.21 and older formats are refused: open those with `go tool trace`.
 - `--top N` lists N wait sites (default 5).
+- `--top-tasks N` breaks down up to N slowest completed tasks per name (default 1). JSON always keeps `slowest` for groups with completed tasks and also includes the ranked `topTasks` array when N is greater than 1.
 - `--expect-duration D` refuses a trace shorter than 90% of D. Use it when you know how long you traced.
 - `--format json` prints every number, for scripts and agents.
 

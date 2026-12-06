@@ -28,14 +28,15 @@ const version = "0.1.0"
 const mayBeCutAt = 950 * time.Millisecond
 
 type config struct {
-	top    int
-	format string
-	failOn string
-	expect time.Duration
+	top      int
+	topTasks int
+	format   string
+	failOn   string
+	expect   time.Duration
 }
 
-const usage = `usage: waitedon [--top N] [--format text|json] [--fail-on warn|never]
-                [--expect-duration D] TRACE
+const usage = `usage: waitedon [--top N] [--top-tasks N] [--format text|json]
+                [--fail-on warn|never] [--expect-duration D] TRACE
 
 TRACE is a file written by runtime/trace, go test -trace,
 /debug/pprof/trace or a trace.FlightRecorder, from Go 1.22 or newer.
@@ -55,6 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	var cfg config
 	fs.IntVar(&cfg.top, "top", 5, "")
+	fs.IntVar(&cfg.topTasks, "top-tasks", 1, "")
 	fs.StringVar(&cfg.format, "format", "text", "")
 	fs.StringVar(&cfg.failOn, "fail-on", "warn", "")
 	fs.DurationVar(&cfg.expect, "expect-duration", 0, "")
@@ -77,6 +79,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if cfg.top < 1 {
 		fmt.Fprintf(stderr, "waitedon: --top must be 1 or more\n")
+		return 2
+	}
+	if cfg.topTasks < 1 {
+		fmt.Fprintf(stderr, "waitedon: --top-tasks must be 1 or more\n")
 		return 2
 	}
 	if cfg.format != "text" && cfg.format != "json" {
@@ -200,8 +206,16 @@ func writeText(w io.Writer, rep *Report, cfg config) {
 				fmt.Fprintf(w, ", median %s, p90 %s, slowest %s", dur(t.P50), dur(t.P90), dur(t.Max))
 			}
 			fmt.Fprintln(w)
-			if d := t.Slowest; d != nil {
-				fmt.Fprintf(w, "    slowest (task %d): running %s, waiting for a CPU %s", d.ID, dur(d.Running), dur(d.Runnable))
+			details := t.TopTasks
+			if len(details) == 0 && t.Slowest != nil {
+				details = []*TaskDetail{t.Slowest}
+			}
+			for i, d := range details {
+				label := "slowest"
+				if i > 0 {
+					label = fmt.Sprintf("rank %d", i+1)
+				}
+				fmt.Fprintf(w, "    %s (task %d): running %s, waiting for a CPU %s", label, d.ID, dur(d.Running), dur(d.Runnable))
 				if len(d.Waiting) > 0 {
 					fmt.Fprintf(w, ", %s", kindList(d.Waiting))
 				}

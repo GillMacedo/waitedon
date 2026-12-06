@@ -77,6 +77,7 @@ type TaskStats struct {
 	P90        time.Duration `json:"p90Ns"`
 	Max        time.Duration `json:"maxNs"`
 	Slowest    *TaskDetail   `json:"slowest,omitempty"`
+	TopTasks   []*TaskDetail `json:"topTasks,omitempty"`
 }
 
 type TaskDetail struct {
@@ -293,7 +294,7 @@ func (a *analyzer) siteList(m map[[2]int32]*siteAgg) []SiteStats {
 }
 
 // tasks summarizes the runtime/trace tasks by name, and breaks down the
-// slowest task of each name.
+// slowest completed tasks of each name.
 func (a *analyzer) tasks(cfg config) []TaskStats {
 	sum := a.summarizer.Finalize()
 	byName := map[string][]*trace.UserTaskSummary{}
@@ -317,20 +318,28 @@ func (a *analyzer) tasks(cfg config) []TaskStats {
 	for name, ts := range byName {
 		st := TaskStats{Name: name, Count: len(ts), Incomplete: incomplete[name]}
 		var ds []time.Duration
-		var slowest *trace.UserTaskSummary
-		var slowestD time.Duration
 		for _, t := range ts {
-			d := t.End.Time().Sub(t.Start.Time())
-			ds = append(ds, d)
-			if slowest == nil || d > slowestD || (d == slowestD && t.ID < slowest.ID) {
-				slowest, slowestD = t, d
-			}
+			ds = append(ds, t.End.Time().Sub(t.Start.Time()))
 		}
 		st.P50 = percentile(ds, 0.50)
 		st.P90 = percentile(ds, 0.90)
 		st.Max = maxDur(ds)
-		if slowest != nil {
-			st.Slowest = a.taskDetail(slowest)
+		if len(ts) > 0 {
+			sort.Slice(ts, func(i, j int) bool {
+				di := ts[i].End.Time().Sub(ts[i].Start.Time())
+				dj := ts[j].End.Time().Sub(ts[j].Start.Time())
+				if di != dj {
+					return di > dj
+				}
+				return ts[i].ID < ts[j].ID
+			})
+			st.Slowest = a.taskDetail(ts[0])
+			if cfg.topTasks > 1 {
+				st.TopTasks = []*TaskDetail{st.Slowest}
+				for _, t := range ts[1:min(cfg.topTasks, len(ts))] {
+					st.TopTasks = append(st.TopTasks, a.taskDetail(t))
+				}
+			}
 		}
 		out = append(out, st)
 	}
