@@ -44,6 +44,7 @@ The skill builds the tool from source with Go 1.22 or newer. It has no dependenc
              main.(*cache).get github.com/GillMacedo/waitedon/examples/lockwait/main.go:35
              main.handle.func1 github.com/GillMacedo/waitedon/examples/lockwait/main.go:73
              runtime/trace.WithRegion runtime/trace/annotation.go:141
+             woken by main.(*cache).get github.com/GillMacedo/waitedon/examples/lockwait/main.go:42 (1468 of 1468 wakes)
         1.51s  sleep, 1469 waits by 12 goroutines, longest 2.9ms
              main.main.func1 github.com/GillMacedo/waitedon/examples/lockwait/main.go:103
         304ms  WaitGroup.Wait, 1 wait by 1 goroutine, longest 304ms
@@ -98,6 +99,7 @@ The lock total matches `go tool trace -pprof=sync` on the same file: 1774.93ms o
              main.(*cache).getFixed github.com/GillMacedo/waitedon/examples/lockwait/main.go:47
              main.(*cache).get github.com/GillMacedo/waitedon/examples/lockwait/main.go:33
              main.handle.func1 github.com/GillMacedo/waitedon/examples/lockwait/main.go:73
+             woken by main.(*cache).getFixed github.com/GillMacedo/waitedon/examples/lockwait/main.go:49 (1 of 1 wakes)
 
     Tasks (runtime/trace.NewTask)
       request: 1800 complete, median 202µs, p90 206µs, slowest 417µs

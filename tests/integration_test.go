@@ -80,6 +80,15 @@ type site struct {
 	Kind    string
 	TotalNs int64 `json:"totalNs"`
 	Frames  []struct{ Func string }
+	WokenBy *struct {
+		Frames []struct {
+			Func string
+			File string
+			Line uint64
+		}
+		Count int
+		Total int
+	} `json:"wokenBy"`
 }
 
 func jsonReport(t *testing.T, path string) report {
@@ -113,6 +122,53 @@ func lockWaitMs(r report) string {
 		}
 	}
 	return fmt.Sprintf("%.2fms", float64(ns)/1e6)
+}
+
+// TestWokenBy checks that a lock wait site names the code that released the
+// lock, in the JSON and in the text, including in the WO101 finding.
+func TestWokenBy(t *testing.T) {
+	r := jsonReport(t, "examples/lockwait/trace.out")
+	var lock *site
+	for i := range r.WaitSites {
+		if r.WaitSites[i].Kind == "Mutex.Lock" {
+			lock = &r.WaitSites[i]
+		}
+	}
+	if lock == nil {
+		t.Fatalf("no Mutex.Lock site: %+v", r.WaitSites)
+	}
+	w := lock.WokenBy
+	if w == nil || len(w.Frames) == 0 {
+		t.Fatalf("Mutex.Lock site has no wokenBy: %+v", lock)
+	}
+	if w.Frames[0].Func != "main.(*cache).get" {
+		t.Errorf("woken by %q, want main.(*cache).get", w.Frames[0].Func)
+	}
+	if w.Count == 0 || w.Count > w.Total {
+		t.Errorf("wokenBy count %d of %d", w.Count, w.Total)
+	}
+	if !strings.Contains(w.Frames[0].File, "examples/lockwait/main.go") {
+		t.Errorf("wokenBy file = %q", w.Frames[0].File)
+	}
+
+	text, errs, code := waitedon(t, "--fail-on", "never", "examples/lockwait/trace.out")
+	if code != 0 {
+		t.Fatalf("text run: exit %d: %s", code, errs)
+	}
+	if !strings.Contains(text, "woken by main.(*cache).get") {
+		t.Errorf("text output does not name the unlocker:\n%s", text)
+	}
+	// The WO101 finding names the code that holds the lock.
+	if !strings.Contains(text, "Unblocked by main.(*cache).get") {
+		t.Errorf("WO101 does not name the unlocker:\n%s", text)
+	}
+
+	// A trace with no waits at a site that gets woken reports no wokenBy.
+	for _, s := range jsonReport(t, "examples/lockwait/fixed.out").WaitSites {
+		if s.Kind == "Mutex.Lock" && s.WokenBy == nil {
+			t.Errorf("fixed example lost its wokenBy: %+v", s)
+		}
+	}
 }
 
 func TestExamples(t *testing.T) {

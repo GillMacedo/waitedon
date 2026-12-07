@@ -47,6 +47,9 @@ func (a *analyzer) findings(rep *Report, cfg config) []Finding {
 		for _, fr := range s.Frames {
 			f.Details = append(f.Details, frameLine(fr))
 		}
+		if s.WokenBy != nil && len(s.WokenBy.Frames) > 0 {
+			f.Details = append(f.Details, fmt.Sprintf("Unblocked by %s (%d of %d wakes)", frameLine(s.WokenBy.Frames[0]), s.WokenBy.Count, s.WokenBy.Total))
+		}
 		out = append(out, f)
 	}
 
