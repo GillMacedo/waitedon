@@ -2,7 +2,6 @@
 
 ## Next
 - Compare two traces (before and after a change) and report which waits grew
-- Name who woke a goroutine: the unblocking stack for each lock and channel wait site
 - Regions (`trace.WithRegion`) by name, like tasks
 - Test a `trace.FlightRecorder` snapshot end to end
 

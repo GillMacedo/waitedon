@@ -50,6 +50,15 @@ type frameInfo struct {
 	Line uint64 `json:"line"`
 }
 
+// wakerTally counts, for one wait site, which stack most often made its
+// goroutines runnable again. For a lock that stack is the code that released
+// the lock.
+type wakerTally struct {
+	counts map[string]int
+	frames map[string][]frameInfo
+	total  int
+}
+
 type rangeKey struct {
 	scope trace.ResourceID
 	name  string
@@ -71,6 +80,7 @@ type analyzer struct {
 	kindID map[string]int32
 	sites  []site
 	siteID map[string]int32
+	wakers map[int32]*wakerTally
 
 	gomaxprocs uint64
 	procs      map[trace.ProcID]bool
@@ -89,6 +99,7 @@ func newAnalyzer() *analyzer {
 		gs:         map[trace.GoID]*gstate{},
 		kindID:     map[string]int32{},
 		siteID:     map[string]int32{},
+		wakers:     map[int32]*wakerTally{},
 		procs:      map[trace.ProcID]bool{},
 		openRanges: map[rangeKey]trace.Time{},
 		assist:     map[trace.GoID][][2]trace.Time{},
@@ -198,6 +209,13 @@ func (a *analyzer) transition(ev *trace.Event, st trace.StateTransition) {
 	if from == to {
 		return
 	}
+	if from == trace.GoWaiting && to == trace.GoRunnable && g.cur != nil && g.cur.st == stWaiting && g.cur.site >= 0 {
+		// The event's own stack belongs to the goroutine that made this one
+		// runnable, such as the one that released the lock.
+		if stk := ev.Stack(); stk != trace.NoStack {
+			a.woke(g.cur.site, stk.Frames())
+		}
+	}
 	if from == trace.GoNotExist {
 		g.created = true
 	}
@@ -235,6 +253,48 @@ func (a *analyzer) transition(ev *trace.Event, st trace.StateTransition) {
 		return
 	}
 	g.cur = seg
+}
+
+// woke records the stack that unblocked a goroutine, for the site it waited at.
+func (a *analyzer) woke(site int32, frames []trace.StackFrame) {
+	fr := unblockFrames(frames)
+	if len(fr) == 0 {
+		return
+	}
+	t := a.wakers[site]
+	if t == nil {
+		t = &wakerTally{counts: map[string]int{}, frames: map[string][]frameInfo{}}
+		a.wakers[site] = t
+	}
+	key := frameLine(fr[0])
+	if _, ok := t.frames[key]; !ok {
+		t.frames[key] = fr
+	}
+	t.counts[key]++
+	t.total++
+}
+
+// unblockFrames trims the runtime, sync and syscall frames off the top of the
+// stack that unblocked a goroutine, so what is left is the code that released
+// the lock or handed over the value. When every frame is one of those, the
+// leaf is kept so the wake still has a name.
+func unblockFrames(frames []trace.StackFrame) []frameInfo {
+	i := 0
+	for i < len(frames) && skipFrame(frames[i].Func) {
+		i++
+	}
+	if i == len(frames) {
+		i = 0
+	}
+	end := i + 3
+	if end > len(frames) {
+		end = len(frames)
+	}
+	out := make([]frameInfo, 0, end-i)
+	for _, f := range frames[i:end] {
+		out = append(out, frameInfo{Func: f.Func, File: f.File, Line: f.Line})
+	}
+	return out
 }
 
 // finish closes the segments still open when the trace ended.

@@ -244,6 +244,9 @@ func writeSite(w io.Writer, s SiteStats) {
 	for _, f := range s.Frames {
 		fmt.Fprintf(w, "         %s\n", frameLine(f))
 	}
+	if s.WokenBy != nil && len(s.WokenBy.Frames) > 0 {
+		fmt.Fprintf(w, "         woken by %s (%d of %d wakes)\n", frameLine(s.WokenBy.Frames[0]), s.WokenBy.Count, s.WokenBy.Total)
+	}
 }
 
 func padDur(d time.Duration) string {

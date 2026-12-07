@@ -67,6 +67,15 @@ type SiteStats struct {
 	// FromStart counts waits that had begun before the trace started, so
 	// their durations are lower bounds.
 	FromStart int `json:"fromStart"`
+	// WokenBy is the stack that most often made goroutines runnable again at
+	// this site, so a lock finding can name the code that holds the lock.
+	WokenBy *WakerStats `json:"wokenBy,omitempty"`
+}
+
+type WakerStats struct {
+	Frames []frameInfo `json:"frames"`
+	Count  int         `json:"count"`
+	Total  int         `json:"total"`
 }
 
 type TaskStats struct {
@@ -277,6 +286,7 @@ func (a *analyzer) siteList(m map[[2]int32]*siteAgg) []SiteStats {
 		}
 		if agg.site >= 0 {
 			s.Frames = a.sites[agg.site].frames
+			s.WokenBy = a.wokenBy(agg.site)
 		}
 		out = append(out, s)
 	}
@@ -472,6 +482,25 @@ func pct(part, whole time.Duration) string {
 		return "<1%"
 	}
 	return fmt.Sprintf("%.0f%%", v)
+}
+
+// wokenBy returns the most common unblocking stack for a wait site, or nil
+// when no wake was recorded for it.
+func (a *analyzer) wokenBy(site int32) *WakerStats {
+	t := a.wakers[site]
+	if t == nil || t.total == 0 {
+		return nil
+	}
+	best, bestN := "", -1
+	for key, n := range t.counts {
+		if n > bestN || (n == bestN && key < best) {
+			best, bestN = key, n
+		}
+	}
+	if bestN < 0 {
+		return nil
+	}
+	return &WakerStats{Frames: t.frames[best], Count: bestN, Total: t.total}
 }
 
 func siteName(fs []frameInfo) string {
