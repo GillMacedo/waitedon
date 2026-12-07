@@ -31,11 +31,12 @@ type Report struct {
 	Waiting      map[string]time.Duration `json:"waitingNsByKind"`
 	CPUUse       float64                  `json:"cpuUse"`
 
-	Sched SchedStats  `json:"scheduler"`
-	GC    GCStats     `json:"gc"`
-	Sites []SiteStats `json:"waitSites"`
-	Stuck []SiteStats `json:"stillWaitingAtEnd"`
-	Tasks []TaskStats `json:"tasks"`
+	Sched   SchedStats    `json:"scheduler"`
+	GC      GCStats       `json:"gc"`
+	Sites   []SiteStats   `json:"waitSites"`
+	Stuck   []SiteStats   `json:"stillWaitingAtEnd"`
+	Tasks   []TaskStats   `json:"tasks"`
+	Regions []RegionStats `json:"regions"`
 
 	Findings []Finding `json:"findings"`
 }
@@ -90,6 +91,21 @@ type TaskDetail struct {
 	RunnableBusy time.Duration            `json:"runnableAllPsBusyNs"`
 	Waiting      map[string]time.Duration `json:"waitingNsByKind"`
 	TopSite      *SiteStats               `json:"topWaitSite,omitempty"`
+}
+
+type RegionStats struct {
+	Name    string        `json:"name"`
+	Count   int           `json:"count"`
+	P50     time.Duration `json:"p50Ns"`
+	P90     time.Duration `json:"p90Ns"`
+	Max     time.Duration `json:"maxNs"`
+	Slowest *RegionDetail `json:"slowest,omitempty"`
+}
+
+// RegionDetail is the longest run of one region name, and the goroutine it ran on.
+type RegionDetail struct {
+	Goroutine uint64        `json:"goroutine"`
+	Duration  time.Duration `json:"durationNs"`
 }
 
 type Finding struct {
@@ -246,7 +262,9 @@ func (a *analyzer) build(file string, cfg config) (*Report, error) {
 
 	rep.Sites = a.siteList(ended)
 	rep.Stuck = a.siteList(open)
-	rep.Tasks = a.tasks(cfg)
+	sum := a.summarizer.Finalize()
+	rep.Tasks = a.tasks(cfg, sum)
+	rep.Regions = a.regions(sum)
 	rep.Findings = a.findings(rep, cfg)
 	// Print empty lists as [] in JSON, not null.
 	if rep.Sites == nil {
@@ -257,6 +275,9 @@ func (a *analyzer) build(file string, cfg config) (*Report, error) {
 	}
 	if rep.Tasks == nil {
 		rep.Tasks = []TaskStats{}
+	}
+	if rep.Regions == nil {
+		rep.Regions = []RegionStats{}
 	}
 	if rep.Findings == nil {
 		rep.Findings = []Finding{}
@@ -292,10 +313,49 @@ func (a *analyzer) siteList(m map[[2]int32]*siteAgg) []SiteStats {
 	return out
 }
 
+// regions summarizes the trace.WithRegion regions by name. Every region belongs to the goroutine
+// that ran it, so the goroutines' lists are the place to count them once.
+func (a *analyzer) regions(sum *trace.Summary) []RegionStats {
+	durations := map[string][]time.Duration{}
+	slowest := map[string]RegionDetail{}
+	for _, g := range sum.Goroutines {
+		for _, r := range g.Regions {
+			if r.Start == nil || r.End == nil || r.Name == "" {
+				continue
+			}
+			d := r.End.Time().Sub(r.Start.Time())
+			durations[r.Name] = append(durations[r.Name], d)
+			if prev, ok := slowest[r.Name]; !ok || d > prev.Duration || (d == prev.Duration && uint64(g.ID) < prev.Goroutine) {
+				slowest[r.Name] = RegionDetail{Goroutine: uint64(g.ID), Duration: d}
+			}
+		}
+	}
+	var out []RegionStats
+	for name, ds := range durations {
+		st := RegionStats{
+			Name:  name,
+			Count: len(ds),
+			P50:   percentile(ds, 0.50),
+			P90:   percentile(ds, 0.90),
+			Max:   maxDur(ds),
+		}
+		if d, ok := slowest[name]; ok {
+			st.Slowest = &d
+		}
+		out = append(out, st)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Max != out[j].Max {
+			return out[i].Max > out[j].Max
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
 // tasks summarizes the runtime/trace tasks by name, and breaks down the
 // slowest task of each name.
-func (a *analyzer) tasks(cfg config) []TaskStats {
-	sum := a.summarizer.Finalize()
+func (a *analyzer) tasks(cfg config, sum *trace.Summary) []TaskStats {
 	byName := map[string][]*trace.UserTaskSummary{}
 	incomplete := map[string]int{}
 	for _, t := range sum.Tasks {

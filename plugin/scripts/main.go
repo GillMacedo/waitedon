@@ -216,6 +216,17 @@ func writeText(w io.Writer, rep *Report, cfg config) {
 		}
 	}
 
+	if len(rep.Regions) > 0 {
+		fmt.Fprintf(w, "\nRegions (runtime/trace.WithRegion)\n")
+		for _, r := range rep.Regions {
+			fmt.Fprintf(w, "  %s: %d complete, median %s, p90 %s, slowest %s", r.Name, r.Count, dur(r.P50), dur(r.P90), dur(r.Max))
+			if r.Slowest != nil {
+				fmt.Fprintf(w, " (goroutine %d)", r.Slowest.Goroutine)
+			}
+			fmt.Fprintln(w)
+		}
+	}
+
 	if len(rep.Findings) > 0 {
 		fmt.Fprintln(w)
 		for _, f := range rep.Findings {

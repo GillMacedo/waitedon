@@ -57,6 +57,9 @@ The skill builds the tool from source with Go 1.22 or newer. It has no dependenc
           main.handle.func1 github.com/GillMacedo/waitedon/examples/lockwait/main.go:73
           runtime/trace.WithRegion runtime/trace/annotation.go:141
 
+    Regions (runtime/trace.WithRegion)
+      lookup: 1469 complete, median 1.44ms, p90 1.46ms, slowest 2.71ms (goroutine 27)
+
     WARN WO101 Lock contention: goroutines waited 1.77s in Mutex.Lock at main.(*cache).get during the 304ms trace, so on average 5.8 goroutines were waiting for it at any moment
       1468 waits by 12 goroutines, longest 2.46ms
       main.(*cache).get github.com/GillMacedo/waitedon/examples/lockwait/main.go:35
@@ -106,6 +109,9 @@ The lock total matches `go tool trace -pprof=sync` on the same file: 1774.93ms o
           main.(*cache).getFixed github.com/GillMacedo/waitedon/examples/lockwait/main.go:47
           main.(*cache).get github.com/GillMacedo/waitedon/examples/lockwait/main.go:33
           main.handle.func1 github.com/GillMacedo/waitedon/examples/lockwait/main.go:73
+
+    Regions (runtime/trace.WithRegion)
+      lookup: 1800 complete, median 202µs, p90 205µs, slowest 416µs (goroutine 31)
 
     Result: no findings. No lock wait, CPU wait, stop-the-world pause or GC assist crossed the thresholds in the README.
     waitedon covers only the 301ms in this trace. Waits for idle work, such as a worker reading an empty channel or a server waiting for requests, are listed but are not problems.
