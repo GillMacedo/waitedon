@@ -71,6 +71,17 @@ type report struct {
 		Name  string
 		Count int
 	}
+	Regions []struct {
+		Name    string
+		Count   int
+		P50Ns   int64 `json:"p50Ns"`
+		P90Ns   int64 `json:"p90Ns"`
+		MaxNs   int64 `json:"maxNs"`
+		Slowest *struct {
+			Goroutine  uint64 `json:"goroutine"`
+			DurationNs int64  `json:"durationNs"`
+		}
+	}
 	Findings []struct {
 		Code string
 	}
@@ -165,6 +176,59 @@ func TestLockSiteAndTasks(t *testing.T) {
 		if s.Kind == "Mutex.Lock" && s.TotalNs > top.TotalNs/20 {
 			t.Errorf("fixed example still waits %dns on a lock at %+v", s.TotalNs, s.Frames)
 		}
+	}
+}
+
+// TestRegions checks that trace.WithRegion regions are summarized by name, and that a trace
+// without regions does not print the section at all.
+func TestRegions(t *testing.T) {
+	path := "examples/lockwait/trace.out"
+	r := jsonReport(t, path)
+	var lookup *struct {
+		Name    string
+		Count   int
+		P50Ns   int64 `json:"p50Ns"`
+		P90Ns   int64 `json:"p90Ns"`
+		MaxNs   int64 `json:"maxNs"`
+		Slowest *struct {
+			Goroutine  uint64 `json:"goroutine"`
+			DurationNs int64  `json:"durationNs"`
+		}
+	}
+	for i := range r.Regions {
+		if r.Regions[i].Name == "lookup" {
+			lookup = &r.Regions[i]
+		}
+	}
+	if lookup == nil {
+		t.Fatalf("no lookup region in %s: %+v", path, r.Regions)
+	}
+	if lookup.Count == 0 {
+		t.Errorf("lookup count = 0")
+	}
+	if !(lookup.P50Ns <= lookup.P90Ns && lookup.P90Ns <= lookup.MaxNs) {
+		t.Errorf("lookup percentiles out of order: p50 %d, p90 %d, max %d", lookup.P50Ns, lookup.P90Ns, lookup.MaxNs)
+	}
+	if lookup.Slowest == nil || lookup.Slowest.DurationNs != lookup.MaxNs {
+		t.Errorf("slowest region = %+v, max = %d", lookup.Slowest, lookup.MaxNs)
+	}
+
+	text, _, code := waitedon(t, "--fail-on", "never", path)
+	if code != 0 {
+		t.Fatalf("text run: exit %d", code)
+	}
+	if !strings.Contains(text, "Regions (runtime/trace.WithRegion)") || !strings.Contains(text, "lookup: ") {
+		t.Errorf("text output has no regions section:\n%s", text)
+	}
+
+	// The starved example uses no regions, so the section stays out of its report.
+	starved := jsonReport(t, "examples/starved/trace.out")
+	if len(starved.Regions) != 0 {
+		t.Errorf("starved regions = %+v, want none", starved.Regions)
+	}
+	out, _, _ := waitedon(t, "--fail-on", "never", "examples/starved/trace.out")
+	if strings.Contains(out, "Regions (runtime/trace.WithRegion)") {
+		t.Errorf("starved output has a regions section:\n%s", out)
 	}
 }
 
